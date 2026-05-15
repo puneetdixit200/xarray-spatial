@@ -1,0 +1,68 @@
+digraph topology_1813 {
+    graph [
+        rankdir=TB,
+        size="10,10!",
+        ratio=fill,
+        dpi=100,
+        bgcolor="white",
+        nodesep=0.6,
+        ranksep=0.7,
+        fontname="Helvetica",
+    ];
+    node [
+        shape=box,
+        style="rounded,filled",
+        fontname="Helvetica",
+        fontsize=14,
+        margin="0.25,0.15",
+        penwidth=1.5,
+    ];
+    edge [
+        fontname="Helvetica",
+        fontsize=11,
+        color="#555555",
+        penwidth=1.4,
+        arrowsize=0.8,
+    ];
+
+    /* Test foundation */
+    PR1 [label="PR #1\nparity test matrix\n(#1879 / #1889)", fillcolor="#fef3c7"];
+
+    /* Leaf extractions */
+    PR2 [label="PR #2\n_runtime.py\n(#1880 / #1890)", fillcolor="#dbeafe"];
+
+    /* Parallel leaf modules */
+    PR3 [label="PR #3\n_crs.py\n(#1881 / #1891)", fillcolor="#dbeafe"];
+    PR4 [label="PR #4\n_validation.py\n(#1882 / #1892)", fillcolor="#dbeafe"];
+    PR5 [label="PR #5\n_attrs.py\n(#1883 / #1893)", fillcolor="#dbeafe"];
+
+    /* GPU helper bridge */
+    PR6 [label="PR #6\n_backends/_gpu_helpers.py\n(#1884 / #1894)", fillcolor="#ddd6fe"];
+
+    /* Parallel backend entry points */
+    PR7 [label="PR #7\n_backends/gpu.py\n(#1885 / #1895)", fillcolor="#ddd6fe"];
+    PR8 [label="PR #8\n_backends/dask.py\n(#1886 / #1897)", fillcolor="#ddd6fe"];
+    PR9 [label="PR #9\n_backends/vrt.py\n(#1887 / #1898)", fillcolor="#ddd6fe"];
+
+    /* Final cleanup */
+    PR10 [label="PR #10\n_writers/* + __init__.py reduction\n(#1888 / #1899)", fillcolor="#bbf7d0"];
+
+    /* Edges */
+    PR1 -> PR2;
+    PR2 -> PR3;
+    PR2 -> PR4;
+    PR2 -> PR5;
+    PR3 -> PR6;
+    PR4 -> PR6;
+    PR5 -> PR6;
+    PR6 -> PR7;
+    PR6 -> PR8;
+    PR6 -> PR9;
+    PR7 -> PR10;
+    PR8 -> PR10;
+    PR9 -> PR10;
+
+    /* Same-rank groups so parallel PRs sit side by side */
+    { rank=same; PR3; PR4; PR5; }
+    { rank=same; PR7; PR8; PR9; }
+}
