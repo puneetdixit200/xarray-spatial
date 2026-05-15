@@ -106,6 +106,23 @@ def float16_tiled_uncompressed_tif(tmp_path):
     return path, arr
 
 
+@pytest.fixture
+def float16_multi_tile_tif(tmp_path):
+    """Multi-tile float16 GeoTIFF: 32x32 image with 16x16 tiles -> 4 tiles.
+
+    The single-tile fixtures above do not exercise tile-grid stride or
+    inter-tile boundary stitching. A 2x2 tile grid forces the decoder
+    to assemble multiple tiles and catches a class of strider bugs the
+    single-tile case cannot.
+    """
+    tifffile = pytest.importorskip("tifffile")
+    arr = np.arange(1024, dtype=np.float16).reshape(32, 32)
+    path = tmp_path / "f16_multi_tile.tif"
+    tifffile.imwrite(
+        str(path), arr, compression="deflate", tile=(16, 16))
+    return path, arr
+
+
 class TestEagerGPUReadFloat16:
     """``read_geotiff_gpu`` returns float32 for stripped float16 input."""
 
@@ -151,6 +168,19 @@ class TestEagerGPUReadFloat16:
         path, arr = float16_tiled_tif
         result = open_geotiff(str(path), gpu=True)
         assert result.dtype == np.float32
+        np.testing.assert_array_equal(
+            result.data.get(), arr.astype(np.float32))
+
+    def test_read_geotiff_gpu_multi_tile_returns_float32(
+        self, float16_multi_tile_tif
+    ):
+        """32x32 + 16x16 tiles -> 4-tile reassembly via the CPU fallback."""
+        from xrspatial.geotiff import read_geotiff_gpu
+
+        path, arr = float16_multi_tile_tif
+        result = read_geotiff_gpu(str(path))
+        assert result.dtype == np.float32
+        assert result.shape == (32, 32)
         np.testing.assert_array_equal(
             result.data.get(), arr.astype(np.float32))
 
@@ -207,6 +237,22 @@ class TestDaskGPUFloat16:
         np.testing.assert_array_equal(
             computed.data.get(), arr.astype(np.float32))
 
+    def test_dask_gpu_multi_tile_float16(self, float16_multi_tile_tif):
+        """Dask+GPU read of a 4-tile float16 file with sub-tile chunks.
+
+        ``chunks=8`` on a 32x32 image yields a 4x4 dask block grid, so
+        each tile is split across multiple chunks. Exercises both tile
+        reassembly and chunk-boundary handling on the CPU fallback path.
+        """
+        from xrspatial.geotiff import open_geotiff
+
+        path, arr = float16_multi_tile_tif
+        result = open_geotiff(str(path), chunks=8, gpu=True)
+        assert result.dtype == np.float32
+        computed = result.compute()
+        np.testing.assert_array_equal(
+            computed.data.get(), arr.astype(np.float32))
+
 
 class TestGDSPathGatedOffForFloat16:
     """``_gds_chunk_path_available`` returns False for (bps=16, sf=3).
@@ -218,6 +264,13 @@ class TestGDSPathGatedOffForFloat16:
     """
 
     def test_gds_path_gated_off_for_float16(self, float16_tiled_tif):
+        # Without kvikio installed, ``_gds_chunk_path_available`` returns
+        # False at the kvikio probe before reaching the float16 gate, so
+        # the assertion below would pass for the wrong reason and a
+        # regression dropping the gate would not be caught. Require
+        # kvikio so the test exercises the gate itself.
+        pytest.importorskip("kvikio")
+
         from xrspatial.geotiff._backends.gpu import _gds_chunk_path_available
         from xrspatial.geotiff._header import parse_all_ifds, parse_header
 
@@ -233,7 +286,7 @@ class TestGDSPathGatedOffForFloat16:
         assert ifd.is_tiled, "fixture sanity: tiled layout expected"
         bps = ifd.bits_per_sample
         if isinstance(bps, tuple):
-            bps = bps[0]
+            bps = bps[0] if bps else 0
         assert bps == 16, "fixture sanity: bps=16 expected"
         assert ifd.sample_format == SAMPLE_FORMAT_FLOAT
 
@@ -311,6 +364,17 @@ class TestBackendParityFloat16:
 
         np.testing.assert_array_equal(
             np.asarray(dask_cpu), dask_gpu.data.get())
+
+    def test_eager_numpy_equals_gpu_multi_tile(self, float16_multi_tile_tif):
+        """Cross-backend parity holds across a 4-tile float16 file too."""
+        from xrspatial.geotiff import open_geotiff
+
+        path, _ = float16_multi_tile_tif
+        cpu = open_geotiff(str(path))
+        gpu = open_geotiff(str(path), gpu=True)
+
+        assert cpu.dtype == gpu.dtype == np.float32
+        np.testing.assert_array_equal(np.asarray(cpu), gpu.data.get())
 
 
 class TestPredictor3Float16GPU:
