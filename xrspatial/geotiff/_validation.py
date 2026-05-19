@@ -225,8 +225,10 @@ def _validate_writer_post_layout_shape(
                 f"have at least one band along the band axis; an empty "
                 f"band axis used to round-trip as a single-band TIFF, "
                 f"silently fabricating one band of pixels from an empty "
-                f"input (issue #2094). Check the upstream selection "
-                f"(e.g. ``data.isel(band=slice(0, 0))``) before writing."
+                f"input (issue #2094). A common cause is an upstream "
+                f"selection that produced an empty band axis "
+                f"(e.g. ``data.isel(band=slice(0, 0))``); verify the "
+                f"upstream operation before writing."
             )
 
 
