@@ -125,7 +125,13 @@ def test_open_geotiff_rotated_with_crs_drops_crs(tmp_path):
         f"allow_rotated=True must drop attrs['crs_wkt']; "
         f"got {da.attrs.get('crs_wkt')!r}"
     )
-    assert da.attrs.get('transform') is None or da.attrs.get('transform') == 'rotated'
+    # Rotated reads drop ``transform``; the previous alternation
+    # against the literal ``'rotated'`` was a no-op (the code never
+    # emits that string) and let a regression slip through.
+    assert 'transform' not in da.attrs, (
+        f"allow_rotated=True must drop attrs['transform']; "
+        f"got {da.attrs.get('transform')!r}"
+    )
 
 
 def test_open_geotiff_rotated_with_crs_dask_drops_crs(tmp_path):
@@ -135,3 +141,4 @@ def test_open_geotiff_rotated_with_crs_dask_drops_crs(tmp_path):
     da = open_geotiff(str(src), allow_rotated=True, chunks=4)
     assert 'crs' not in da.attrs
     assert 'crs_wkt' not in da.attrs
+    assert 'transform' not in da.attrs
